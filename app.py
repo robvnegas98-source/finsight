@@ -1,5 +1,11 @@
 import contextlib
-from agents.options import get_options_chain, suggest_strategies, simple_payoff_chart
+from agents.options import (
+    get_options_chain,
+    suggest_strategies,
+    filter_liquid,
+    expected_move,
+    payoff_chart,
+)
 
 import streamlit as st
 import streamlit.components.v1 as components
@@ -422,55 +428,91 @@ with tab_opciones:
         rec = result.get("final_recommendation") or {}
         signal = rec.get("signal") or tech.get("signal") or "NEUTRAL"
         current_price = (tech.get("indicators") or {}).get("price")
+        vp = tech.get("volume_profile") or {}
         gex = tech.get("net_gex") or {}
-        gex_regime = gex.get("regime") or ""
 
         chain_data = get_options_chain(ticker)
         if not chain_data.get("available"):
             st.warning(chain_data.get("note", "No hay opciones disponibles"))
         else:
             expirations = chain_data["expirations"]
-            selected_exp = st.selectbox("Expiración", expirations, index=0)
+            selected_exp = st.selectbox("Expiración", expirations, index=0, key="opt_exp")
             if selected_exp != chain_data["expiration"]:
                 chain_data = get_options_chain(ticker, selected_exp)
 
-            st.caption(chain_data.get("note", ""))
-            col1, col2 = st.columns(2)
-            with col1:
-                st.markdown("**Calls**")
-                calls = chain_data["calls"]
-                if not calls.empty:
-                    show_cols = [c for c in ["strike", "lastPrice", "bid", "ask", "volume", "openInterest", "impliedVolatility"] if c in calls.columns]
-                    st.dataframe(calls[show_cols].head(30), hide_index=True, width="stretch")
-            with col2:
-                st.markdown("**Puts**")
-                puts = chain_data["puts"]
-                if not puts.empty:
-                    show_cols = [c for c in ["strike", "lastPrice", "bid", "ask", "volume", "openInterest", "impliedVolatility"] if c in puts.columns]
-                    st.dataframe(puts[show_cols].head(30), hide_index=True, width="stretch")
+            dte = chain_data.get("dte", 0)
+            st.caption(f"{chain_data.get('note', '')} · Señal actual: **{signal}**")
 
-            st.subheader("Sugerencias según la señal")
-            suggestions = suggest_strategies(ticker, signal, current_price, chain_data, gex_regime)
+            # Expected move
+            calls_raw = chain_data["calls"]
+            if current_price and not calls_raw.empty:
+                atm_idx = (calls_raw["strike"] - current_price).abs().idxmin()
+                atm_iv = calls_raw.loc[atm_idx].get("impliedVolatility")
+                if pd.notna(atm_iv) and atm_iv > 0:
+                    em = expected_move(current_price, float(atm_iv), dte)
+                    st.metric("Expected Move (1σ)", f"±{em:.2f}", help="Aproximación con IV ATM")
+
+            min_vol = st.slider("Volumen mínimo para filtrar", 0, 500, 20, key="min_vol")
+            min_oi = st.slider("Open Interest mínimo", 0, 2000, 50, key="min_oi")
+
+            calls = filter_liquid(chain_data["calls"], min_vol, min_oi)
+            puts = filter_liquid(chain_data["puts"], min_vol, min_oi)
+
+            col1, col2 = st.columns(2)
+            show_cols = ["strike", "lastPrice", "mid", "volume", "openInterest", "impliedVolatility"]
+            with col1:
+                st.markdown("**Calls (filtradas)**")
+                if not calls.empty:
+                    cols = [c for c in show_cols if c in calls.columns]
+                    st.dataframe(calls[cols].head(25), hide_index=True, width="stretch")
+                else:
+                    st.caption("Sin calls líquidas con el filtro actual")
+            with col2:
+                st.markdown("**Puts (filtradas)**")
+                if not puts.empty:
+                    cols = [c for c in show_cols if c in puts.columns]
+                    st.dataframe(puts[cols].head(25), hide_index=True, width="stretch")
+                else:
+                    st.caption("Sin puts líquidas con el filtro actual")
+
+            st.subheader("Sugerencias contextualizadas")
+            suggestions = suggest_strategies(ticker, signal, current_price, chain_data, tech)
             if suggestions:
                 for s in suggestions:
-                    st.markdown(f"**{s['name']}** ({s['bias']})")
+                    st.markdown(f"**{s['name']}** · {s['bias']}")
                     st.write(s["description"])
+                    if s.get("levels"):
+                        st.caption(s["levels"])
                     st.caption(f"Riesgo: {s['risk']} · Recompensa: {s['reward']}")
+                    if s.get("note"):
+                        st.caption(s["note"])
                     st.divider()
             else:
-                st.info("No se generaron sugerencias específicas.")
+                st.info("No se generaron sugerencias. Prueba con un ticker más líquido (SPY, QQQ, AAPL).")
 
-            # Simple payoff if we have an ATM call
-            if current_price and not chain_data["calls"].empty:
-                calls = chain_data["calls"]
+            # Payoff mejorado
+            if current_price and not calls.empty:
                 atm = calls.iloc[(calls["strike"] - current_price).abs().argsort()[:1]]
                 if not atm.empty:
                     strike = float(atm.iloc[0]["strike"])
-                    premium = float(atm.iloc[0].get("lastPrice") or 0)
+                    premium = float(atm.iloc[0].get("mid") or atm.iloc[0].get("lastPrice") or 0)
                     if premium > 0:
-                        fig = simple_payoff_chart("Call ATM", current_price, strike, premium, is_call=True)
+                        extra = {}
+                        if vp.get("poc"):
+                            extra["POC"] = vp["poc"]
+                        if vp.get("value_area_high"):
+                            extra["VA High"] = vp["value_area_high"]
+                        fig = payoff_chart(
+                            "Payoff · Long Call ATM",
+                            current_price,
+                            [strike],
+                            [premium],
+                            ["long_call"],
+                            extra,
+                        )
                         st.plotly_chart(fig, width="stretch")
 
+# Firma
 # Firma
 st.markdown(
     """
