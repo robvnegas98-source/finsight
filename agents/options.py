@@ -258,3 +258,52 @@ def payoff_chart(
     fig.update_xaxes(gridcolor="#e2e8f0")
     fig.update_yaxes(gridcolor="#e2e8f0")
     return fig
+
+
+def explain_how_to(suggestion: Dict[str, Any]) -> str:
+    """Explicación simple de cómo ejecutar la idea."""
+    name = suggestion.get("name", "").lower()
+    desc = suggestion.get("description", "")
+    if "long call" in name:
+        return (
+            "**Cómo hacerlo (paso a paso):**\n"
+            "1. En tu broker ve a la cadena de opciones del ticker.\n"
+            "2. Elige la misma expiración que ves aquí.\n"
+            "3. Busca el strike que indica la sugerencia y **compra** (Buy to Open) esa Call.\n"
+            "4. Revisa que el precio (mid o ask) sea cercano al que muestra la app.\n"
+            "5. Define cuánto estás dispuesto a perder (normalmente toda la prima).\n"
+            "6. Coloca la orden (limit recomendado cerca del mid).\n\n"
+            "**Qué puede pasar:** Si el precio sube por encima del breakeven ganas. "
+            "Si se queda quieto o baja, puedes perder toda la prima."
+        )
+    if "bull call spread" in name:
+        return (
+            "**Cómo hacerlo (paso a paso):**\n"
+            "1. Compra la Call del strike más bajo (la que indica como compra).\n"
+            "2. Al mismo tiempo vende (Sell to Open) la Call del strike más alto.\n"
+            "3. Ambas deben ser de la misma expiración.\n"
+            "4. El debit neto debe ser cercano al que muestra la app.\n"
+            "5. Tu pérdida máxima es el debit pagado; tu ganancia máxima es la diferencia de strikes menos el debit.\n\n"
+            "Es más barato y con riesgo más controlado que comprar la call sola."
+        )
+    if "long put" in name:
+        return (
+            "**Cómo hacerlo:**\n"
+            "1. Compra (Buy to Open) la Put del strike indicado, misma expiración.\n"
+            "2. Úsala si crees que el precio va a bajar.\n"
+            "3. Pierdes como máximo la prima; ganas si el precio cae por debajo del breakeven."
+        )
+    if "credit" in name or "iron" in name:
+        return (
+            "**Idea general (más avanzada):**\n"
+            "Se trata de **vender** opciones fuera del dinero para cobrar prima, "
+            "apostando a que el precio se quede en un rango.\n"
+            "Requiere más experiencia porque el riesgo puede ser mayor si el precio se mueve fuerte. "
+            "Empieza con tamaños pequeños o practica en paper trading."
+        )
+    if "advertencia" in name or "gex" in name:
+        return (
+            "**Qué significa:** Cuando el GEX es negativo el mercado puede moverse más de lo normal. "
+            "Ten más cuidado con el tamaño de la posición y considera usar stops o spreads definidos."
+        )
+    return "Revisa la descripción y los niveles técnicos (POC, soporte/resistencia) antes de operar."

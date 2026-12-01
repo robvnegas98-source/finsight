@@ -1,5 +1,6 @@
 import contextlib
 from agents.options import (
+    explain_how_to,
     prob_profit_approx,
     get_options_chain,
     suggest_strategies,
@@ -149,7 +150,6 @@ with tab_analisis:
     )
     if result is None:
         st.info("Introduce un ticker y pulsa Analizar. Prueba con **AAPL**, **SPY**, **GLD**.")
-    else:
 
         rec = result.get("final_recommendation") or {}
         tech = result.get("technical") or {}
@@ -423,7 +423,6 @@ with tab_analisis:
 with tab_opciones:
     if result is None:
         st.info("Primero analiza un ticker en la pestaña de Análisis para ver opciones relacionadas.")
-    else:
         st.subheader("Cadena de opciones y estrategias")
         tech = result.get("technical") or {}
         rec = result.get("final_recommendation") or {}
@@ -487,9 +486,17 @@ with tab_opciones:
                     st.caption(f"Riesgo: {s['risk']} · Recompensa: {s['reward']}")
                     if s.get("note"):
                         st.caption(s["note"])
+                    with st.expander("Cómo hacerlo (explicación simple)"):
+                        st.markdown(explain_how_to(s))
                     st.divider()
             else:
                 st.info("No se generaron sugerencias. Prueba con un ticker más líquido (SPY, QQQ, AAPL).")
+
+            st.info(
+                "**Importante:** Esto es solo análisis y educación. "
+                "No es una recomendación de compra/venta. "
+                "Opera siempre con dinero que puedas permitirte perder y verifica los precios en tu broker."
+            )
 
             # Payoff y probabilidad
             if current_price and not calls.empty:
