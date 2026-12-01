@@ -208,6 +208,19 @@ def generate_recommendation(state: Dict[str, Any]) -> Dict[str, Any]:
         signal = "NEUTRAL"
     confidence = _confidence(signal, combined, [score for _, score, _ in active])
 
+    # Regla de factibilidad: solo BUY/SELL si confianza >= 75%
+    MIN_FEASIBILITY = 0.75
+    if signal in ("BUY", "SELL") and confidence < MIN_FEASIBILITY:
+        signal = "NEUTRAL"
+        confidence = min(confidence, 0.65)
+        # Nota para el razonamiento
+        feasibility_note = (
+            f" Señal original no alcanza el umbral de factibilidad del 75% "
+            f"(confianza {confidence:.0%}). Se recomienda esperar."
+        )
+    else:
+        feasibility_note = ""
+
     components = {}
     for name in ("technical", "fundamental", "sentiment"):
         applied = name in weights
@@ -251,7 +264,7 @@ def generate_recommendation(state: Dict[str, Any]) -> Dict[str, Any]:
             f"sentimiento {weights.get('sentiment', 0):.0%}."
         ),
     ]
-    reasoning = " ".join(_finish(sentence) for sentence in sentences if sentence and sentence.strip())
+    reasoning = " ".join(_finish(sentence) for sentence in sentences if sentence and sentence.strip()) + feasibility_note
 
     return {
         "signal": signal,

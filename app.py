@@ -195,6 +195,27 @@ with tab_analisis:
             unsafe_allow_html=True,
         )
 
+    # Comunicación entre sistemas de certeza
+    st.subheader("Comunicación entre sistemas")
+    vp = tech.get("volume_profile") or {}
+    delta = tech.get("delta") or {}
+    gex = tech.get("net_gex") or {}
+    conf = rec.get("confidence") or 0
+    final_sig = rec.get("signal") or "NEUTRAL"
+    aligned = []
+    if delta.get("bias"):
+        aligned.append(f"Delta: {delta['bias']}")
+    if gex.get("regime"):
+        aligned.append(f"GEX: {gex['regime']}")
+    if vp.get("current_position"):
+        aligned.append(f"Volume Profile: {vp['current_position']}")
+    st.write(" · ".join(aligned) if aligned else "Sin datos cruzados suficientes")
+    if final_sig in ("BUY", "SELL") and conf >= 0.75:
+        st.success(f"Factibilidad ≥ 75% ({conf:.0%}). Los sistemas coinciden lo suficiente para considerar una {final_sig}.")
+    else:
+        st.warning(f"Factibilidad actual {conf:.0%}. Se requiere al menos 75% para una compra o venta clara. Recomendación: esperar o reducir tamaño.")
+
+
         if day_plan is not None:
             candle_chart = intraday_entry_chart(intraday, day_plan)
             if candle_chart is not None:
