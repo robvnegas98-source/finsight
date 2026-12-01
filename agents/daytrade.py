@@ -104,7 +104,7 @@ def _download_ccxt(ticker: str, notes: List[str]) -> Optional[pd.DataFrame]:
     return None
 
 
-def analyze_session(frame: Optional[pd.DataFrame]) -> Dict[str, Any]:
+def analyze_session(frame: Optional[pd.DataFrame], tech_context: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Arma el plan del día a partir de velas ya descargadas."""
     empty = _empty("No hay velas de 5 minutos para armar el plan de hoy.")
     if frame is None or frame.empty or "Close" not in frame.columns:
