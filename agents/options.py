@@ -78,6 +78,22 @@ def expected_move(current_price: float, atm_iv: float, dte: int) -> float:
     # IV anualizada → para el periodo
     return current_price * atm_iv * np.sqrt(dte / 365.0)
 
+def prob_profit_approx(current_price: float, breakeven: float, atm_iv: float, dte: int, is_call: bool = True) -> Optional[float]:
+    """Probabilidad aproximada de profit (modelo lognormal simple)."""
+    if current_price <= 0 or atm_iv <= 0 or dte <= 0 or breakeven <= 0:
+        return None
+    try:
+        from scipy.stats import norm
+        sigma = atm_iv * np.sqrt(dte / 365.0)
+        # P(S > breakeven) para call, P(S < breakeven) para put
+        z = np.log(breakeven / current_price) / sigma
+        if is_call:
+            return float(1 - norm.cdf(z))
+        else:
+            return float(norm.cdf(z))
+    except Exception:
+        return None
+
 
 def suggest_strategies(
     ticker: str,

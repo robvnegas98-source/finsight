@@ -1,5 +1,6 @@
 import contextlib
 from agents.options import (
+    prob_profit_approx,
     get_options_chain,
     suggest_strategies,
     filter_liquid,
@@ -490,18 +491,21 @@ with tab_opciones:
             else:
                 st.info("No se generaron sugerencias. Prueba con un ticker más líquido (SPY, QQQ, AAPL).")
 
-            # Payoff mejorado
+            # Payoff y probabilidad
             if current_price and not calls.empty:
                 atm = calls.iloc[(calls["strike"] - current_price).abs().argsort()[:1]]
                 if not atm.empty:
                     strike = float(atm.iloc[0]["strike"])
                     premium = float(atm.iloc[0].get("mid") or atm.iloc[0].get("lastPrice") or 0)
+                    iv = float(atm.iloc[0].get("impliedVolatility") or 0)
                     if premium > 0:
+                        breakeven = strike + premium
+                        pop = prob_profit_approx(current_price, breakeven, iv, dte, is_call=True) if iv > 0 else None
                         extra = {}
                         if vp.get("poc"):
-                            extra["POC"] = vp["poc"]
+                            extra["POC"] = float(vp["poc"])
                         if vp.get("value_area_high"):
-                            extra["VA High"] = vp["value_area_high"]
+                            extra["VA High"] = float(vp["value_area_high"])
                         fig = payoff_chart(
                             "Payoff · Long Call ATM",
                             current_price,
@@ -511,6 +515,35 @@ with tab_opciones:
                             extra,
                         )
                         st.plotly_chart(fig, width="stretch")
+                        cols = st.columns(3)
+                        cols[0].metric("Breakeven", f"{breakeven:.2f}")
+                        cols[1].metric("Prima", f"{premium:.2f}")
+                        if pop is not None:
+                            cols[2].metric("PoP aprox.", f"{pop*100:.1f}%")
+
+            # Intento de Bull Call Spread si hay datos
+            if current_price and not calls.empty:
+                higher = calls[calls["strike"] > current_price * 1.03].sort_values("strike")
+                if not higher.empty and not calls.empty:
+                    long_row = calls.iloc[(calls["strike"] - current_price).abs().argsort()[:1]].iloc[0]
+                    short_row = higher.iloc[0]
+                    long_strike = float(long_row["strike"])
+                    short_strike = float(short_row["strike"])
+                    long_prem = float(long_row.get("mid") or long_row.get("lastPrice") or 0)
+                    short_prem = float(short_row.get("mid") or short_row.get("lastPrice") or 0)
+                    net_debit = long_prem - short_prem
+                    if net_debit > 0 and short_strike > long_strike:
+                        fig_spread = payoff_chart(
+                            "Payoff · Bull Call Spread",
+                            current_price,
+                            [long_strike, short_strike],
+                            [long_prem, short_prem],
+                            ["long_call", "short_call"],
+                            {"POC": float(vp["poc"])} if vp.get("poc") else None,
+                        )
+                        st.plotly_chart(fig_spread, width="stretch")
+                        max_profit = (short_strike - long_strike) - net_debit
+                        st.caption(f"Debit neto ≈ {net_debit:.2f} · Máx. ganancia ≈ {max_profit:.2f} · Breakeven ≈ {long_strike + net_debit:.2f}")
 
 # Firma
 # Firma
