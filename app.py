@@ -1,4 +1,5 @@
 import contextlib
+from agents.options import get_options_chain, suggest_strategies, simple_payoff_chart
 
 import streamlit as st
 import streamlit.components.v1 as components
@@ -121,286 +122,354 @@ ticker = st.text_input(
     "Ticker (ej: AAPL, SPY, BTC-USD, oro: GC=F o XAUUSD)",
     value="AAPL",
 ).upper().strip()
-modo = st.radio(
-    "Horizonte",
-    ["Day trading", "Varias semanas"],
-    horizontal=True,
-)
+
+if "analysis_result" not in st.session_state:
+    st.session_state.analysis_result = None
 
 if st.button("Analizar", type="primary") and ticker:
     with st.spinner("Ejecutando los 6 agentes..."):
-        result = get_analysis_graph().invoke(initial_state(ticker))
+        st.session_state.analysis_result = get_analysis_graph().invoke(initial_state(ticker))
 
-    rec = result.get("final_recommendation") or {}
-    tech = result.get("technical") or {}
-    fund = result.get("fundamental") or {}
-    sent = result.get("sentiment") or {}
-    raw = result.get("raw_data") or {}
+result = st.session_state.analysis_result
+tab_analisis, tab_opciones = st.tabs(["Análisis (Day / Mediano-Largo)", "Opciones"])
 
-    source = price_source_label(
-        raw.get("price_source"),
-        raw.get("ccxt_symbol") or "",
-        raw.get("ccxt_exchange") or "",
+with tab_analisis:
+    modo = st.radio(
+        "Horizonte",
+        ["Day trading", "Varias semanas"],
+        horizontal=True,
+        key="modo_radio",
     )
-
-    day_plan = None
-    intraday = None
-    if modo == "Day trading":
-        intraday, intraday_notes = fetch_intraday(result.get("ticker") or ticker, result.get("asset_type") or "")
-        day_plan = analyze_session(intraday)
-        if intraday_notes:
-            day_plan["notes"] = intraday_notes
-            if intraday is None:
-                day_plan["detail"] = (
-                    "TradingView puede mostrar velas, pero la fuente de precios del programa no las entregó. "
-                    + " ".join(intraday_notes)
-                )
-    swing_levels = None if day_plan is not None else swing_entry_exit(tech, rec.get("signal"))
-
-    advice = day_plan if day_plan is not None else entry_advice(rec)
-    advice_styles = {
-        "compra": ("#ecfdf5", "#047857", "#a7f3d0"),
-        "venta": ("#fef2f2", "#b91c1c", "#fecaca"),
-        "esperar": ("#fffbeb", "#b45309", "#fde68a"),
-    }
-    background, ink, border = advice_styles[advice["action"]]
-    st.markdown(
-        f"""
-        <div class="fs-signal" style="background:{background};color:{ink};border-color:{border};">
-          <div style="font-size:0.95rem;letter-spacing:0.04em;text-transform:uppercase;">Consejo de entrada</div>
-          <div style="font-size:1.35rem;margin-top:4px;">{advice["title"]}</div>
-          <div style="font-weight:500;margin-top:8px;">{advice["detail"]}</div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-    if day_plan is not None:
-        candle_chart = intraday_entry_chart(intraday, day_plan)
-        if candle_chart is not None:
-            st.subheader("Velas de 5 minutos")
-            st.plotly_chart(candle_chart, width="stretch")
-            st.caption(
-                "Cada vela son 5 minutos. Verde: el precio cerró arriba. Rojo: cerró abajo. "
-                "Si hay operación, la línea azul es la entrada, la verde la salida con ganancia "
-                "y la roja la salida con pérdida."
-            )
-        if day_plan.get("entry") is not None:
-            st.subheader("Entrada y salida de hoy")
-            _show_table(entry_exit_table(day_plan))
-        trend_col, plan_col = st.columns(2)
-        with trend_col:
-            st.subheader("Tendencia del día")
-            _show_table(daytrade_trend_table(day_plan), "Lectura")
-        with plan_col:
-            st.subheader("Plan del día")
-            _show_table(daytrade_levels_table(day_plan))
-        st.subheader("Cómo se hace un day trade")
-        for step in DAYTRADE_STEPS:
-            st.write(f"- {step}")
-        for note in day_plan.get("notes") or []:
-            st.caption(note)
-    elif swing_levels and swing_levels.get("entry") is not None:
-        st.subheader("Entrada y salida")
-        st.write(swing_levels.get("detail"))
-        _show_table(entry_exit_table(swing_levels))
-
-    ownership = load_ownership(
-        result.get("ticker") or ticker,
-        result.get("asset_type") or "",
-        tech.get("buying_pressure") or {},
-    )
-    own_left, own_right = st.columns(2)
-    with own_left:
-        st.subheader("Compra, venta y quién mantiene")
-        _show_table(ownership["situation"], "Situación")
-    with own_right:
-        st.subheader("Diez mayores tenedores")
-        _show_table(ownership["holders"])
-    if not ownership["trades"].empty:
-        st.subheader("Compras y ventas declaradas, con cantidades")
-        _show_table(ownership["trades"], "Operación")
-    st.caption(ownership["note"])
-
-    tv_symbol = tradingview_symbol(result.get("ticker") or ticker, result.get("asset_type") or "")
-    tv_interval = "5" if day_plan is not None else "D"
-    st.subheader("Gráfico en vivo (TradingView)")
-    if day_plan is not None:
-        st.caption(
-            "Velas de 5 minutos con los cinco indicadores que más se repiten en los foros de day trading: "
-            "VWAP, medias exponenciales, RSI, MACD y volumen. "
-            "Esos dibujos viven en el gráfico. Los precios de entrada y salida los calcula el programa, "
-            "porque TradingView no deja leer esos números sin una licencia de pago. "
-            "En el acceso gratuito algunos símbolos van con retraso."
-        )
+    if result is None:
+        st.info("Introduce un ticker y pulsa Analizar. Prueba con **AAPL**, **SPY**, **GLD**.")
     else:
-        st.caption(
-            "Gráfico diario con los cinco que más se repiten para un plazo de semanas: "
-            "media simple, RSI, MACD, Bandas de Bollinger y volumen. "
-            "La entrada y la salida de la tabla las calcula el programa. "
-            "En el acceso gratuito algunos símbolos van con retraso."
+
+        rec = result.get("final_recommendation") or {}
+        tech = result.get("technical") or {}
+        fund = result.get("fundamental") or {}
+        sent = result.get("sentiment") or {}
+        raw = result.get("raw_data") or {}
+
+        source = price_source_label(
+            raw.get("price_source"),
+            raw.get("ccxt_symbol") or "",
+            raw.get("ccxt_exchange") or "",
         )
-    components.html(tradingview_widget_html(tv_symbol, height=560, interval=tv_interval), height=570)
 
-    swing_box = (
-        st.expander("Contexto de varias semanas", expanded=False)
-        if day_plan is not None
-        else contextlib.nullcontext()
-    )
-    with swing_box:
-        st.subheader("Resumen")
-        _show_table(summary_table(result, source))
+        day_plan = None
+        intraday = None
+        if modo == "Day trading":
+            intraday, intraday_notes = fetch_intraday(result.get("ticker") or ticker, result.get("asset_type") or "")
+            day_plan = analyze_session(intraday)
+            if intraday_notes:
+                day_plan["notes"] = intraday_notes
+                if intraday is None:
+                    day_plan["detail"] = (
+                        "TradingView puede mostrar velas, pero la fuente de precios del programa no las entregó. "
+                        + " ".join(intraday_notes)
+                    )
+        swing_levels = None if day_plan is not None else swing_entry_exit(tech, rec.get("signal"))
 
-        left, right = st.columns(2)
-        with left:
-            st.subheader("Tendencia e indicadores")
-            _show_table(indicators_table(tech))
-        with right:
-            st.subheader("Escenarios")
-            _show_table(scenarios_table(tech))
-            st.subheader("Presión compradora")
-            _show_table(pressure_table(tech))
+        advice = day_plan if day_plan is not None else entry_advice(rec)
+        advice_styles = {
+            "compra": ("#ecfdf5", "#047857", "#a7f3d0"),
+            "venta": ("#fef2f2", "#b91c1c", "#fecaca"),
+            "esperar": ("#fffbeb", "#b45309", "#fde68a"),
+        }
+        background, ink, border = advice_styles[advice["action"]]
+        st.markdown(
+            f"""
+            <div class="fs-signal" style="background:{background};color:{ink};border-color:{border};">
+              <div style="font-size:0.95rem;letter-spacing:0.04em;text-transform:uppercase;">Consejo de entrada</div>
+              <div style="font-size:1.35rem;margin-top:4px;">{advice["title"]}</div>
+              <div style="font-weight:500;margin-top:8px;">{advice["detail"]}</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
+        if day_plan is not None:
+            candle_chart = intraday_entry_chart(intraday, day_plan)
+            if candle_chart is not None:
+                st.subheader("Velas de 5 minutos")
+                st.plotly_chart(candle_chart, width="stretch")
+                st.caption(
+                    "Cada vela son 5 minutos. Verde: el precio cerró arriba. Rojo: cerró abajo. "
+                    "Si hay operación, la línea azul es la entrada, la verde la salida con ganancia "
+                    "y la roja la salida con pérdida."
+                )
+            if day_plan.get("entry") is not None:
+                st.subheader("Entrada y salida de hoy")
+                _show_table(entry_exit_table(day_plan))
+            trend_col, plan_col = st.columns(2)
+            with trend_col:
+                st.subheader("Tendencia del día")
+                _show_table(daytrade_trend_table(day_plan), "Lectura")
+            with plan_col:
+                st.subheader("Plan del día")
+                _show_table(daytrade_levels_table(day_plan))
+            st.subheader("Cómo se hace un day trade")
+            for step in DAYTRADE_STEPS:
+                st.write(f"- {step}")
+            for note in day_plan.get("notes") or []:
+                st.caption(note)
+        elif swing_levels and swing_levels.get("entry") is not None:
+            st.subheader("Entrada y salida")
+            st.write(swing_levels.get("detail"))
+            _show_table(entry_exit_table(swing_levels))
 
-        # Volume Profile, Delta y Net GEX
-        vp = tech.get("volume_profile") or {}
-        delta_info = tech.get("delta") or {}
-        gex_info = tech.get("net_gex") or {}
+        ownership = load_ownership(
+            result.get("ticker") or ticker,
+            result.get("asset_type") or "",
+            tech.get("buying_pressure") or {},
+        )
+        own_left, own_right = st.columns(2)
+        with own_left:
+            st.subheader("Compra, venta y quién mantiene")
+            _show_table(ownership["situation"], "Situación")
+        with own_right:
+            st.subheader("Diez mayores tenedores")
+            _show_table(ownership["holders"])
+        if not ownership["trades"].empty:
+            st.subheader("Compras y ventas declaradas, con cantidades")
+            _show_table(ownership["trades"], "Operación")
+        st.caption(ownership["note"])
 
-        if vp or delta_info.get("available") or gex_info:
-            st.subheader("Indicadores de precisión")
-            cols = st.columns(3)
-            with cols[0]:
-                if vp:
-                    st.metric("POC", vp.get("poc", "—"))
-                    st.metric("VA Low", vp.get("value_area_low", "—"))
-                    st.metric("VA High", vp.get("value_area_high", "—"))
-                    st.caption(vp.get("current_position", ""))
-            with cols[1]:
-                if delta_info.get("available"):
-                    st.metric("Delta reciente", f"{delta_info.get('recent_delta', 0):,.0f}")
-                    st.metric("Sesgo", delta_info.get("bias", "—"))
-                    st.caption(f"{delta_info.get('delta_pct', 0)}% del volumen reciente")
-                    st.caption(delta_info.get("note", ""))
-            with cols[2]:
-                if gex_info.get("available"):
-                    st.metric("Net GEX (aprox)", f"{gex_info.get('net_gex', 0):,.0f}")
-                    st.caption(gex_info.get("regime", ""))
-                    walls = []
-                    if gex_info.get("call_wall"):
-                        walls.append(f"Call Wall: {gex_info['call_wall']}")
-                    if gex_info.get("put_wall"):
-                        walls.append(f"Put Wall: {gex_info['put_wall']}")
-                    if walls:
-                        st.caption(" · ".join(walls))
-                    st.caption(gex_info.get("note", ""))
-                elif gex_info.get("note"):
-                    st.caption(f"Net GEX: {gex_info['note']}")
-
-        st.subheader("Gráfico de precio y escenarios")
-        frame = history_to_frame(raw.get("history"))
-        if frame is None:
-            frame = history_to_frame((raw.get("sources") or {}).get("yfinance", {}).get("history"))
-        scenarios = tech.get("scenarios") or {}
-        probs = scenarios.get("probabilities") or {}
-
-        if frame is not None and "Close" in frame.columns and scenarios and probs:
-            fig = go.Figure()
-            fig.add_trace(go.Scatter(
-                x=frame.index, y=frame["Close"],
-                mode="lines", name="Precio histórico",
-                line=dict(color="#1f77b4", width=2),
-            ))
-
-            future_dates = pd.to_datetime(scenarios["dates"])
-            for key, color in (("optimistic", "green"), ("base", "orange"), ("pessimistic", "red")):
-                fig.add_trace(go.Scatter(
-                    x=future_dates,
-                    y=scenarios[key],
-                    mode="lines",
-                    name=f"{scenario_label(key)} ({probs.get(key, 0)}%)",
-                    line=dict(color=color, dash="dash", width=2),
-                ))
-
-            best = scenarios.get("best_scenario", "base")
-            best_prob = probs.get(best, 0)
-            best_name = scenario_label(best)
-
-            sr = tech.get("support_resistance") or {}
-            if sr.get("support"):
-                fig.add_hline(y=sr["support"], line_dash="dot", line_color="green")
-            if sr.get("resistance"):
-                fig.add_hline(y=sr["resistance"], line_dash="dot", line_color="red")
-
-            vp = tech.get("volume_profile") or {}
-            if vp.get("poc"):
-                fig.add_hline(y=vp["poc"], line_dash="dash", line_color="purple", annotation_text="POC")
-            if vp.get("value_area_low"):
-                fig.add_hline(y=vp["value_area_low"], line_dash="dot", line_color="gray")
-            if vp.get("value_area_high"):
-                fig.add_hline(y=vp["value_area_high"], line_dash="dot", line_color="gray")
-
-            if swing_levels and swing_levels.get("entry") is not None:
-                add_entry_exit_lines(fig, swing_levels)
-
-            fig.update_layout(
-                height=520,
-                paper_bgcolor="rgba(0,0,0,0)",
-                plot_bgcolor="#ffffff",
-                font=dict(color="#1e293b"),
-                margin=dict(l=0, r=0, t=40, b=0),
-                legend=dict(orientation="h", yanchor="bottom", y=1.02),
-            )
-            fig.update_xaxes(gridcolor="#e2e8f0")
-            fig.update_yaxes(gridcolor="#e2e8f0")
-            st.plotly_chart(fig, width="stretch")
+        tv_symbol = tradingview_symbol(result.get("ticker") or ticker, result.get("asset_type") or "")
+        tv_interval = "5" if day_plan is not None else "D"
+        st.subheader("Gráfico en vivo (TradingView)")
+        if day_plan is not None:
             st.caption(
-                f"Línea verde: soporte. Línea roja: resistencia. "
-                f"El camino más probable es {best_name} ({best_prob} %). Fuente: {source}."
+                "Velas de 5 minutos con los cinco indicadores que más se repiten en los foros de day trading: "
+                "VWAP, medias exponenciales, RSI, MACD y volumen. "
+                "Esos dibujos viven en el gráfico. Los precios de entrada y salida los calcula el programa, "
+                "porque TradingView no deja leer esos números sin una licencia de pago. "
+                "En el acceso gratuito algunos símbolos van con retraso."
             )
         else:
-            st.info("No se obtuvieron datos suficientes para graficar escenarios.")
-
-        fund_col, sent_col = st.columns(2)
-        with fund_col:
-            st.subheader("Fundamental")
-            _show_table(fundamental_table(fund))
-        with sent_col:
-            st.subheader("Sentimiento y macro")
-            _show_table(sentiment_table(sent))
-
-        news = headlines_table(sent)
-        if not news.empty:
-            st.subheader("Titulares")
-            st.dataframe(
-                news,
-                hide_index=True,
-                width="stretch",
-                column_config={"Enlace": st.column_config.LinkColumn("Enlace", display_text="Abrir")},
+            st.caption(
+                "Gráfico diario con los cinco que más se repiten para un plazo de semanas: "
+                "media simple, RSI, MACD, Bandas de Bollinger y volumen. "
+                "La entrada y la salida de la tabla las calcula el programa. "
+                "En el acceso gratuito algunos símbolos van con retraso."
             )
+        components.html(tradingview_widget_html(tv_symbol, height=560, interval=tv_interval), height=570)
 
-        st.subheader("Cómo se armó la señal")
-        _show_table(weights_table(rec))
+        swing_box = (
+            st.expander("Contexto de varias semanas", expanded=False)
+            if day_plan is not None
+            else contextlib.nullcontext()
+        )
+        with swing_box:
+            st.subheader("Resumen")
+            _show_table(summary_table(result, source))
 
-        with st.expander("Detalle técnico completo"):
-            for paragraph in explain_technical(tech):
-                st.write(paragraph)
-        with st.expander("Detalle fundamental"):
-            for paragraph in explain_fundamental(fund):
-                st.write(paragraph)
-        with st.expander("Detalle de sentimiento y macro"):
-            for paragraph in explain_sentiment(sent):
-                st.write(paragraph)
-        with st.expander("Recomendación final"):
-            for paragraph in explain_recommendation(rec, result.get("asset_type")):
-                st.write(paragraph)
+            left, right = st.columns(2)
+            with left:
+                st.subheader("Tendencia e indicadores")
+                _show_table(indicators_table(tech))
+            with right:
+                st.subheader("Escenarios")
+                _show_table(scenarios_table(tech))
+                st.subheader("Presión compradora")
+                _show_table(pressure_table(tech))
 
-    if result.get("errors"):
-        st.warning("Advertencias:")
-        for err in result["errors"]:
-            st.write(f"- {err}")
-else:
-    st.info("Introduce un ticker y pulsa Analizar. Prueba con **AAPL**, **BTC-USD**, **GLD** o **GC=F**.")
+
+            # Volume Profile, Delta y Net GEX
+            vp = tech.get("volume_profile") or {}
+            delta_info = tech.get("delta") or {}
+            gex_info = tech.get("net_gex") or {}
+
+            if vp or delta_info.get("available") or gex_info:
+                st.subheader("Indicadores de precisión")
+                cols = st.columns(3)
+                with cols[0]:
+                    if vp:
+                        st.metric("POC", vp.get("poc", "—"))
+                        st.metric("VA Low", vp.get("value_area_low", "—"))
+                        st.metric("VA High", vp.get("value_area_high", "—"))
+                        st.caption(vp.get("current_position", ""))
+                with cols[1]:
+                    if delta_info.get("available"):
+                        st.metric("Delta reciente", f"{delta_info.get('recent_delta', 0):,.0f}")
+                        st.metric("Sesgo", delta_info.get("bias", "—"))
+                        st.caption(f"{delta_info.get('delta_pct', 0)}% del volumen reciente")
+                        st.caption(delta_info.get("note", ""))
+                with cols[2]:
+                    if gex_info.get("available"):
+                        st.metric("Net GEX (aprox)", f"{gex_info.get('net_gex', 0):,.0f}")
+                        st.caption(gex_info.get("regime", ""))
+                        walls = []
+                        if gex_info.get("call_wall"):
+                            walls.append(f"Call Wall: {gex_info['call_wall']}")
+                        if gex_info.get("put_wall"):
+                            walls.append(f"Put Wall: {gex_info['put_wall']}")
+                        if walls:
+                            st.caption(" · ".join(walls))
+                        st.caption(gex_info.get("note", ""))
+                    elif gex_info.get("note"):
+                        st.caption(f"Net GEX: {gex_info['note']}")
+
+            st.subheader("Gráfico de precio y escenarios")
+            frame = history_to_frame(raw.get("history"))
+            if frame is None:
+                frame = history_to_frame((raw.get("sources") or {}).get("yfinance", {}).get("history"))
+            scenarios = tech.get("scenarios") or {}
+            probs = scenarios.get("probabilities") or {}
+
+            if frame is not None and "Close" in frame.columns and scenarios and probs:
+                fig = go.Figure()
+                fig.add_trace(go.Scatter(
+                    x=frame.index, y=frame["Close"],
+                    mode="lines", name="Precio histórico",
+                    line=dict(color="#1f77b4", width=2),
+                ))
+
+                future_dates = pd.to_datetime(scenarios["dates"])
+                for key, color in (("optimistic", "green"), ("base", "orange"), ("pessimistic", "red")):
+                    fig.add_trace(go.Scatter(
+                        x=future_dates,
+                        y=scenarios[key],
+                        mode="lines",
+                        name=f"{scenario_label(key)} ({probs.get(key, 0)}%)",
+                        line=dict(color=color, dash="dash", width=2),
+                    ))
+
+                best = scenarios.get("best_scenario", "base")
+                best_prob = probs.get(best, 0)
+                best_name = scenario_label(best)
+
+                sr = tech.get("support_resistance") or {}
+                if sr.get("support"):
+                    fig.add_hline(y=sr["support"], line_dash="dot", line_color="green")
+                if sr.get("resistance"):
+                    fig.add_hline(y=sr["resistance"], line_dash="dot", line_color="red")
+
+                vp = tech.get("volume_profile") or {}
+                if vp.get("poc"):
+                    fig.add_hline(y=vp["poc"], line_dash="dash", line_color="purple", annotation_text="POC")
+                if vp.get("value_area_low"):
+                    fig.add_hline(y=vp["value_area_low"], line_dash="dot", line_color="gray")
+                if vp.get("value_area_high"):
+                    fig.add_hline(y=vp["value_area_high"], line_dash="dot", line_color="gray")
+
+                if swing_levels and swing_levels.get("entry") is not None:
+                    add_entry_exit_lines(fig, swing_levels)
+
+                fig.update_layout(
+                    height=520,
+                    paper_bgcolor="rgba(0,0,0,0)",
+                    plot_bgcolor="#ffffff",
+                    font=dict(color="#1e293b"),
+                    margin=dict(l=0, r=0, t=40, b=0),
+                    legend=dict(orientation="h", yanchor="bottom", y=1.02),
+                )
+                fig.update_xaxes(gridcolor="#e2e8f0")
+                fig.update_yaxes(gridcolor="#e2e8f0")
+                st.plotly_chart(fig, width="stretch")
+                st.caption(
+                    f"Línea verde: soporte. Línea roja: resistencia. "
+                    f"El camino más probable es {best_name} ({best_prob} %). Fuente: {source}."
+                )
+            else:
+                st.info("No se obtuvieron datos suficientes para graficar escenarios.")
+
+            fund_col, sent_col = st.columns(2)
+            with fund_col:
+                st.subheader("Fundamental")
+                _show_table(fundamental_table(fund))
+            with sent_col:
+                st.subheader("Sentimiento y macro")
+                _show_table(sentiment_table(sent))
+
+            news = headlines_table(sent)
+            if not news.empty:
+                st.subheader("Titulares")
+                st.dataframe(
+                    news,
+                    hide_index=True,
+                    width="stretch",
+                    column_config={"Enlace": st.column_config.LinkColumn("Enlace", display_text="Abrir")},
+                )
+
+            st.subheader("Cómo se armó la señal")
+            _show_table(weights_table(rec))
+
+            with st.expander("Detalle técnico completo"):
+                for paragraph in explain_technical(tech):
+                    st.write(paragraph)
+            with st.expander("Detalle fundamental"):
+                for paragraph in explain_fundamental(fund):
+                    st.write(paragraph)
+            with st.expander("Detalle de sentimiento y macro"):
+                for paragraph in explain_sentiment(sent):
+                    st.write(paragraph)
+            with st.expander("Recomendación final"):
+                for paragraph in explain_recommendation(rec, result.get("asset_type")):
+                    st.write(paragraph)
+
+        if result.get("errors"):
+            st.warning("Advertencias:")
+            for err in result["errors"]:
+                st.write(f"- {err}")
+
+with tab_opciones:
+    if result is None:
+        st.info("Primero analiza un ticker en la pestaña de Análisis para ver opciones relacionadas.")
+    else:
+        st.subheader("Cadena de opciones y estrategias")
+        tech = result.get("technical") or {}
+        rec = result.get("final_recommendation") or {}
+        signal = rec.get("signal") or tech.get("signal") or "NEUTRAL"
+        current_price = (tech.get("indicators") or {}).get("price")
+        gex = tech.get("net_gex") or {}
+        gex_regime = gex.get("regime") or ""
+
+        chain_data = get_options_chain(ticker)
+        if not chain_data.get("available"):
+            st.warning(chain_data.get("note", "No hay opciones disponibles"))
+        else:
+            expirations = chain_data["expirations"]
+            selected_exp = st.selectbox("Expiración", expirations, index=0)
+            if selected_exp != chain_data["expiration"]:
+                chain_data = get_options_chain(ticker, selected_exp)
+
+            st.caption(chain_data.get("note", ""))
+            col1, col2 = st.columns(2)
+            with col1:
+                st.markdown("**Calls**")
+                calls = chain_data["calls"]
+                if not calls.empty:
+                    show_cols = [c for c in ["strike", "lastPrice", "bid", "ask", "volume", "openInterest", "impliedVolatility"] if c in calls.columns]
+                    st.dataframe(calls[show_cols].head(30), hide_index=True, width="stretch")
+            with col2:
+                st.markdown("**Puts**")
+                puts = chain_data["puts"]
+                if not puts.empty:
+                    show_cols = [c for c in ["strike", "lastPrice", "bid", "ask", "volume", "openInterest", "impliedVolatility"] if c in puts.columns]
+                    st.dataframe(puts[show_cols].head(30), hide_index=True, width="stretch")
+
+            st.subheader("Sugerencias según la señal")
+            suggestions = suggest_strategies(ticker, signal, current_price, chain_data, gex_regime)
+            if suggestions:
+                for s in suggestions:
+                    st.markdown(f"**{s['name']}** ({s['bias']})")
+                    st.write(s["description"])
+                    st.caption(f"Riesgo: {s['risk']} · Recompensa: {s['reward']}")
+                    st.divider()
+            else:
+                st.info("No se generaron sugerencias específicas.")
+
+            # Simple payoff if we have an ATM call
+            if current_price and not chain_data["calls"].empty:
+                calls = chain_data["calls"]
+                atm = calls.iloc[(calls["strike"] - current_price).abs().argsort()[:1]]
+                if not atm.empty:
+                    strike = float(atm.iloc[0]["strike"])
+                    premium = float(atm.iloc[0].get("lastPrice") or 0)
+                    if premium > 0:
+                        fig = simple_payoff_chart("Call ATM", current_price, strike, premium, is_call=True)
+                        st.plotly_chart(fig, width="stretch")
 
 # Firma
 st.markdown(
