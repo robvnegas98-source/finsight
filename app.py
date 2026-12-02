@@ -722,24 +722,26 @@ if result is not None:
     st.markdown("---")
     with st.container(border=True):
         name = info.get("longName") or info.get("shortName") or result.get("ticker") or ticker
+        asset = result.get("asset_type") or ""
         st.markdown(f"### Información básica de {name}")
-        if info:
-            c1, c2, c3 = st.columns(3)
-            c1.write(f"**Sector:** {info.get('sector') or '—'}")
-            c2.write(f"**Industria:** {info.get('industry') or '—'}")
-            mcap = info.get("marketCap")
-            if mcap and isinstance(mcap, (int, float)):
-                mcap_str = f"${mcap/1e9:.1f}B" if mcap > 1e9 else f"${mcap:,.0f}"
-            else:
-                mcap_str = "—"
-            c3.write(f"**Market Cap:** {mcap_str}")
-            summary = info.get("longBusinessSummary")
-            if summary:
-                st.write(summary[:600] + ("..." if len(summary) > 600 else ""))
-            else:
-                st.caption("No hay descripción disponible para este ticker.")
+        if asset and asset not in ("stock", "etf"):
+            st.caption(f"Tipo de activo: {asset.upper()} (no es una empresa cotizada)")
+        c1, c2, c3 = st.columns(3)
+        c1.write(f"**Sector:** {info.get('sector') or '—'}")
+        c2.write(f"**Industria:** {info.get('industry') or '—'}")
+        mcap = info.get("marketCap")
+        if mcap and isinstance(mcap, (int, float)):
+            mcap_str = f"${mcap/1e9:.1f}B" if mcap > 1e9 else f"${mcap:,.0f}"
         else:
-            st.caption("No se pudo obtener información detallada de la empresa para este ticker.")
+            mcap_str = "—"
+        c3.write(f"**Market Cap:** {mcap_str}")
+        summary = info.get("longBusinessSummary")
+        if summary:
+            st.write(summary[:700] + ("..." if len(summary) > 700 else ""))
+        elif asset in ("stock", "etf"):
+            st.caption("Descripción no disponible en este momento.")
+        else:
+            st.caption("Los futuros, materias primas y criptomonedas no tienen descripción de empresa.")
 
 # Firma
 st.markdown(

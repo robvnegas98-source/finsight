@@ -35,24 +35,57 @@ def _identity_info(info: Optional[Dict[str, Any]]) -> Dict[str, Any]:
 
 
 def _ensure_company_info(ticker: str, info: Optional[Dict[str, Any]]) -> Dict[str, Any]:
-    """Garantiza que al menos la info básica esté presente."""
-    if info and info.get("longName") and info.get("sector"):
-        return info
+    """Garantiza información básica usando .info, fast_info y un mapa estático."""
+    result = dict(info or {})
+    # Intento con .info
+    if not result.get("longName") or not result.get("sector"):
+        try:
+            instrument = yf.Ticker(ticker)
+            fresh = instrument.info or {}
+            for key in _IDENTITY_KEYS:
+                if not result.get(key) and fresh.get(key) not in (None, ""):
+                    result[key] = fresh[key]
+        except Exception:
+            pass
+    # fast_info para market cap y quote type (más estable)
     try:
         instrument = yf.Ticker(ticker)
-        fresh = instrument.info or {}
-        if fresh:
-            # Keep useful keys
-            cleaned = {}
-            for key in _IDENTITY_KEYS:
-                value = fresh.get(key)
-                if value not in (None, ""):
-                    cleaned[key] = value
-            return cleaned or fresh
+        fi = getattr(instrument, "fast_info", None)
+        if fi:
+            fi = dict(fi)
+            if not result.get("marketCap") and fi.get("marketCap"):
+                result["marketCap"] = fi["marketCap"]
+            if not result.get("longName") and fi.get("quoteType"):
+                result["quoteType"] = fi.get("quoteType")
     except Exception:
         pass
-    return info or {}
-
+    # Mapa estático mínimo para tickers comunes (descripción)
+    static = {
+        "AAPL": {"longName": "Apple Inc.", "sector": "Technology", "industry": "Consumer Electronics",
+                 "longBusinessSummary": "Apple Inc. diseña, fabrica y comercializa smartphones, computadoras, tablets, wearables y accesorios. Sus productos principales incluyen el iPhone, Mac, iPad, Apple Watch y servicios como la App Store, Apple Music y iCloud."},
+        "MSFT": {"longName": "Microsoft Corporation", "sector": "Technology", "industry": "Software—Infrastructure",
+                 "longBusinessSummary": "Microsoft desarrolla software, servicios en la nube (Azure), hardware (Surface, Xbox) y soluciones empresariales. Es líder en sistemas operativos, productividad (Office) e inteligencia artificial."},
+        "NVDA": {"longName": "NVIDIA Corporation", "sector": "Technology", "industry": "Semiconductors",
+                 "longBusinessSummary": "NVIDIA diseña unidades de procesamiento gráfico (GPU) y sistemas para juegos, centros de datos, inteligencia artificial y vehículos autónomos."},
+        "GOOGL": {"longName": "Alphabet Inc.", "sector": "Communication Services", "industry": "Internet Content & Information",
+                  "longBusinessSummary": "Alphabet es la empresa matriz de Google. Opera el motor de búsqueda, YouTube, Android, Google Cloud y otras plataformas digitales."},
+        "AMZN": {"longName": "Amazon.com, Inc.", "sector": "Consumer Cyclical", "industry": "Internet Retail",
+                 "longBusinessSummary": "Amazon es la mayor empresa de comercio electrónico y computación en la nube (AWS) del mundo, además de servicios de streaming y dispositivos."},
+        "TSLA": {"longName": "Tesla, Inc.", "sector": "Consumer Cyclical", "industry": "Auto Manufacturers",
+                 "longBusinessSummary": "Tesla diseña y fabrica vehículos eléctricos, sistemas de almacenamiento de energía y productos de energía solar."},
+        "META": {"longName": "Meta Platforms, Inc.", "sector": "Communication Services", "industry": "Internet Content & Information",
+                 "longBusinessSummary": "Meta opera Facebook, Instagram, WhatsApp y desarrolla tecnologías de realidad virtual y aumentada (Metaverse)."},
+        "SPY": {"longName": "SPDR S&P 500 ETF Trust", "sector": "ETF", "industry": "Large Blend",
+                "longBusinessSummary": "ETF que replica el índice S&P 500, compuesto por las 500 mayores empresas de Estados Unidos."},
+        "QQQ": {"longName": "Invesco QQQ Trust", "sector": "ETF", "industry": "Large Growth",
+                "longBusinessSummary": "ETF que replica el índice Nasdaq-100, concentrado en empresas tecnológicas de gran capitalización."},
+    }
+    key = (ticker or "").upper()
+    if key in static:
+        for k, v in static[key].items():
+            if not result.get(k):
+                result[k] = v
+    return result
 
 def _download_yfinance(ticker: str, with_info: bool) -> Tuple[Optional[pd.DataFrame], Optional[Dict[str, Any]], List[str]]:
     errors: List[str] = []
