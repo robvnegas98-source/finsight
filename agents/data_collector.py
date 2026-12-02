@@ -191,6 +191,7 @@ def collect_data(ticker: str) -> Dict[str, Any]:
         "ticker": symbol,
         "asset_type": asset_type,
         "history": history,
+        "info": info,
         "price_source": price_source,
         "ccxt_symbol": ccxt_symbol if price_source == "ccxt" else None,
         "ccxt_exchange": ccxt_exchange if price_source == "ccxt" else None,
