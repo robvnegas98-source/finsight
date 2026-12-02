@@ -486,6 +486,7 @@ with tab_analisis:
 with tab_opciones:
     if result is None:
         st.info("Primero analiza un ticker en la pestaña de Análisis para ver opciones relacionadas.")
+    else:
         st.subheader("Cadena de opciones y estrategias")
         tech = result.get("technical") or {}
         rec = result.get("final_recommendation") or {}
