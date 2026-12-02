@@ -150,6 +150,7 @@ with tab_analisis:
     )
     if result is None:
         st.info("Introduce un ticker y pulsa Analizar. Prueba con **AAPL**, **SPY**, **GLD**.")
+    else:
 
         rec = result.get("final_recommendation") or {}
         tech = result.get("technical") or {}
@@ -195,62 +196,65 @@ with tab_analisis:
             unsafe_allow_html=True,
         )
 
-    # Comunicación entre sistemas de certeza
-    st.subheader("Comunicación entre sistemas")
-    vp = tech.get("volume_profile") or {}
-    delta = tech.get("delta") or {}
-    gex = tech.get("net_gex") or {}
-    indicators = tech.get("indicators") or {}
-    conf = rec.get("confidence") or 0
-    final_sig = rec.get("signal") or "NEUTRAL"
-    aligned = []
-    if delta.get("bias"):
-        aligned.append(f"Delta: {delta['bias']}")
-    if gex.get("regime"):
-        aligned.append(f"GEX: {gex['regime']}")
-    if vp.get("current_position"):
-        aligned.append(f"Volume Profile: {vp['current_position']}")
-    if indicators.get("trend"):
-        aligned.append(f"Tendencia: {indicators['trend']}")
-    if indicators.get("rsi_14") is not None:
-        aligned.append(f"RSI: {indicators['rsi_14']}")
-    st.write(" · ".join(aligned) if aligned else "Sin datos cruzados suficientes")
+        # Comunicación entre sistemas de certeza
+        st.subheader("Comunicación entre sistemas")
+        vp = tech.get("volume_profile") or {}
+        delta = tech.get("delta") or {}
+        gex = tech.get("net_gex") or {}
+        indicators = tech.get("indicators") or {}
+        conf = rec.get("confidence") or 0
+        final_sig = rec.get("signal") or "NEUTRAL"
+        aligned = []
+        if delta.get("bias"):
+            aligned.append(f"Delta: {delta['bias']}")
+        if gex.get("regime"):
+            aligned.append(f"GEX: {gex['regime']}")
+        if vp.get("current_position"):
+            aligned.append(f"Volume Profile: {vp['current_position']}")
+        if indicators.get("trend"):
+            aligned.append(f"Tendencia: {indicators['trend']}")
+        if indicators.get("rsi_14") is not None:
+            aligned.append(f"RSI: {indicators['rsi_14']}")
+        st.write(" · ".join(aligned) if aligned else "Sin datos cruzados suficientes")
 
-    # Consenso simple
-    bullish_votes = 0
-    bearish_votes = 0
-    total_votes = 0
-    if "comprador" in (delta.get("bias") or "").lower():
-        bullish_votes += 1
-    elif "vendedor" in (delta.get("bias") or "").lower():
-        bearish_votes += 1
-    total_votes += 1 if delta.get("bias") else 0
-    if "positiva" in (gex.get("regime") or "").lower():
-        bullish_votes += 1  # GEX positivo suele contener / favorecer rango o ligera bias
-    elif "negativa" in (gex.get("regime") or "").lower():
-        bearish_votes += 1
-    total_votes += 1 if gex.get("regime") else 0
-    if indicators.get("trend") == "Alcista":
-        bullish_votes += 1
-    elif indicators.get("trend") == "Bajista":
-        bearish_votes += 1
-    total_votes += 1 if indicators.get("trend") else 0
+        # Consenso simple
+        bullish_votes = 0
+        bearish_votes = 0
+        total_votes = 0
+        if "comprador" in (delta.get("bias") or "").lower():
+            bullish_votes += 1
+        elif "vendedor" in (delta.get("bias") or "").lower():
+            bearish_votes += 1
+        if delta.get("bias"):
+            total_votes += 1
+        if "positiva" in (gex.get("regime") or "").lower():
+            bullish_votes += 1
+        elif "negativa" in (gex.get("regime") or "").lower():
+            bearish_votes += 1
+        if gex.get("regime"):
+            total_votes += 1
+        if indicators.get("trend") == "Alcista":
+            bullish_votes += 1
+        elif indicators.get("trend") == "Bajista":
+            bearish_votes += 1
+        if indicators.get("trend"):
+            total_votes += 1
 
-    consensus = ""
-    if total_votes:
-        if bullish_votes > bearish_votes:
-            consensus = f"Consenso alcista ({bullish_votes}/{total_votes} sistemas)"
-        elif bearish_votes > bullish_votes:
-            consensus = f"Consenso bajista ({bearish_votes}/{total_votes} sistemas)"
+        consensus = ""
+        if total_votes:
+            if bullish_votes > bearish_votes:
+                consensus = f"Consenso alcista ({bullish_votes}/{total_votes} sistemas)"
+            elif bearish_votes > bullish_votes:
+                consensus = f"Consenso bajista ({bearish_votes}/{total_votes} sistemas)"
+            else:
+                consensus = "Consenso mixto / lateral"
+        if consensus:
+            st.caption(consensus)
+
+        if final_sig in ("BUY", "SELL") and conf >= 0.75:
+            st.success(f"Factibilidad ≥ 75% ({conf:.0%}). Los sistemas coinciden lo suficiente para considerar una {final_sig}.")
         else:
-            consensus = "Consenso mixto / lateral"
-    if consensus:
-        st.caption(consensus)
-
-    if final_sig in ("BUY", "SELL") and conf >= 0.75:
-        st.success(f"Factibilidad ≥ 75% ({conf:.0%}). Los sistemas coinciden lo suficiente para considerar una {final_sig}.")
-    else:
-        st.warning(f"Factibilidad actual {conf:.0%}. Se requiere al menos 75% para una compra o venta clara. Recomendación: esperar o reducir tamaño.")
+            st.warning(f"Factibilidad actual {conf:.0%}. Se requiere al menos 75% para una compra o venta clara. Recomendación: esperar o reducir tamaño.")
 
 
         if day_plan is not None:
