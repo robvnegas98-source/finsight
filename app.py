@@ -657,6 +657,19 @@ with tab_scanner:
             "Volume Profile, Delta, GEX, etc.). Mayor confianza = mayor probabilidad de que el movimiento "
             "favorezca la dirección. Siempre verifica en tu broker y gestiona el riesgo."
         )
+
+        # Widget ligero de TradingView
+        all_tickers = [item["ticker"] for item in (results.get("buys") or []) + (results.get("sells") or [])]
+        if all_tickers:
+            st.subheader("Gráfico TradingView del ticker seleccionado")
+            chosen = st.selectbox("Ver gráfico de", all_tickers, key="scanner_tv")
+            if chosen:
+                tv_symbol = tradingview_symbol(chosen)
+                components.html(
+                    tradingview_widget_html(tv_symbol, height=480, interval="D"),
+                    height=500,
+                )
+                st.caption("Gráfico diario de TradingView para validar visualmente la señal.")
     else:
         st.info("Pulsa **Ejecutar Scanner** para analizar el universo seleccionado.")
 
