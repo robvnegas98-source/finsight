@@ -620,7 +620,7 @@ with tab_scanner:
     st.subheader("Scanner de alta factibilidad")
     st.caption(
         "Analiza acciones de Nasdaq y S&P 500 con todos los agentes e indicadores. "
-        "Solo muestra ventas con factibilidad ≥ 75%. "
+        "Solo muestra compras con factibilidad ≥ 75% (pensado para exchanges donde solo se puede comprar, como Bitso). "
         "Objetivo: maximizar la probabilidad de capitalizar."
     )
     index_choice = st.radio("Universo", ["S&P 500", "Nasdaq", "Ambos"], horizontal=True, key="scan_index")
@@ -633,12 +633,12 @@ with tab_scanner:
 
     results = st.session_state.get("scan_results")
     if results:
-        st.markdown("### Ventas (≥75%)")
-        sells = results.get("sells") or []
-        if not sells:
-            st.info("Ninguna venta alcanza el 75% en este escaneo.")
-        for item in sells:
-            st.error(f"**{item['ticker']}** · {item['confidence']:.0%}")
+        st.markdown("### Compras (≥75%)")
+        buys = results.get("buys") or []
+        if not buys:
+            st.info("Ninguna compra alcanza el 75% en este escaneo.")
+        for item in buys:
+            st.success(f"**{item['ticker']}** · {item['confidence']:.0%}")
             st.caption(item["reasoning"])
             st.divider()
         st.info(
@@ -648,7 +648,7 @@ with tab_scanner:
         )
 
         # Widget ligero de TradingView
-        all_tickers = [item["ticker"] for item in (results.get("sells") or [])]
+        all_tickers = [item["ticker"] for item in (results.get("buys") or [])]
         if all_tickers:
             st.subheader("Gráfico TradingView del ticker seleccionado")
             chosen = st.selectbox("Ver gráfico de", all_tickers, key="scanner_tv")
