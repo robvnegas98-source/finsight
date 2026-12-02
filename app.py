@@ -179,6 +179,27 @@ with tab_analisis:
                     )
         swing_levels = None if day_plan is not None else swing_entry_exit(tech, rec.get("signal"))
 
+        # Información de la empresa
+        info = raw.get("info") or {}
+        if info.get("longBusinessSummary") or info.get("sector"):
+            st.subheader("Sobre la empresa")
+            name = info.get("longName") or info.get("shortName") or ticker
+            st.markdown(f"**{name}**")
+            meta = []
+            if info.get("sector"):
+                meta.append(f"Sector: {info['sector']}")
+            if info.get("industry"):
+                meta.append(f"Industria: {info['industry']}")
+            if info.get("fullTimeEmployees"):
+                meta.append(f"Empleados: {info['fullTimeEmployees']:,}")
+            if meta:
+                st.caption(" · ".join(meta))
+            summary = info.get("longBusinessSummary")
+            if summary:
+                st.write(summary[:800] + ("..." if len(summary) > 800 else ""))
+            if info.get("website"):
+                st.caption(f"Web: {info['website']}")
+
         advice = day_plan if day_plan is not None else entry_advice(rec)
         advice_styles = {
             "compra": ("#ecfdf5", "#047857", "#a7f3d0"),
