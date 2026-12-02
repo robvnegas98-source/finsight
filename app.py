@@ -714,6 +714,32 @@ with tab_scanner:
 
 # Firma
 # Firma
+
+# Recuadro inferior con información básica del ticker
+if result is not None:
+    raw = result.get("raw_data") or {}
+    info = raw.get("info") or {}
+    if info:
+        st.markdown("---")
+        st.markdown(
+            """
+            <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:16px 20px;margin-top:24px;">
+            """,
+            unsafe_allow_html=True,
+        )
+        name = info.get("longName") or info.get("shortName") or ticker
+        st.markdown(f"### Información básica de {name}")
+        cols = st.columns(3)
+        cols[0].write(f"**Sector:** {info.get('sector') or '—'}")
+        cols[1].write(f"**Industria:** {info.get('industry') or '—'}")
+        mcap = info.get("marketCap")
+        mcap_str = f"${mcap/1e9:.1f}B" if mcap and mcap > 1e9 else (f"${mcap:,.0f}" if mcap else "—")
+        cols[2].write(f"**Market Cap:** {mcap_str}")
+        summary = info.get("longBusinessSummary")
+        if summary:
+            st.write(summary[:500] + ("..." if len(summary) > 500 else ""))
+        st.markdown("</div>", unsafe_allow_html=True)
+
 # Firma
 st.markdown(
     """
