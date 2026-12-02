@@ -49,7 +49,7 @@ from core.tables import (
     weights_table,
 )
 
-st.set_page_config(page_title="La Bobina de Stocks", layout="wide")
+st.set_page_config(page_title="La Bobina Bursátil", layout="wide")
 
 st.markdown(
     """
@@ -92,7 +92,7 @@ st.markdown(
     }
     </style>
     <div class="fs-banner">
-      <h1>LA BOBINA DE STOCKS</h1>
+      <h1>LA BOBINA BURSATIL</h1>
       <p>Analizador multi-agente · Acciones, ETFs, criptomonedas y futuros</p>
     </div>
     """,
@@ -140,6 +140,55 @@ if st.button("Analizar", type="primary") and ticker:
         st.session_state.analysis_result = get_analysis_graph().invoke(initial_state(ticker))
 
 result = st.session_state.analysis_result
+
+# Información básica del stock (antes de las pestañas)
+if result is not None:
+    raw = result.get("raw_data") or {}
+    info = raw.get("info") or {}
+    if info:
+        st.subheader("Información del stock")
+        name = info.get("longName") or info.get("shortName") or ticker
+        st.markdown(f"**{name}**")
+        meta = []
+        if info.get("sector"):
+            meta.append(f"Sector: {info['sector']}")
+        if info.get("industry"):
+            meta.append(f"Industria: {info['industry']}")
+        if info.get("fullTimeEmployees"):
+            try:
+                meta.append(f"Empleados: {int(info['fullTimeEmployees']):,}")
+            except Exception:
+                pass
+        if meta:
+            st.caption(" · ".join(meta))
+
+        cols = st.columns(4)
+        metrics = [
+            ("Market Cap", info.get("marketCap"), lambda v: f"${v/1e9:.1f}B" if v and v > 1e9 else (f"${v:,.0f}" if v else "—")),
+            ("PER (TTM)", info.get("trailingPE"), lambda v: f"{v:.1f}" if v else "—"),
+            ("PER Forward", info.get("forwardPE"), lambda v: f"{v:.1f}" if v else "—"),
+            ("Beta", info.get("beta"), lambda v: f"{v:.2f}" if v else "—"),
+        ]
+        for col, (label, value, fmt) in zip(cols, metrics):
+            col.metric(label, fmt(value))
+
+        cols2 = st.columns(4)
+        metrics2 = [
+            ("52w High", info.get("fiftyTwoWeekHigh"), lambda v: f"{v:.2f}" if v else "—"),
+            ("52w Low", info.get("fiftyTwoWeekLow"), lambda v: f"{v:.2f}" if v else "—"),
+            ("Vol. promedio", info.get("averageVolume"), lambda v: f"{v:,.0f}" if v else "—"),
+            ("Dividend Yield", info.get("dividendYield"), lambda v: f"{v*100:.2f}%" if v else "—"),
+        ]
+        for col, (label, value, fmt) in zip(cols2, metrics2):
+            col.metric(label, fmt(value))
+
+        summary = info.get("longBusinessSummary")
+        if summary:
+            st.write(summary[:900] + ("..." if len(summary) > 900 else ""))
+        if info.get("website"):
+            st.caption(f"Web: {info['website']}")
+        st.divider()
+
 tab_analisis, tab_opciones, tab_scanner = st.tabs(["Análisis (Day / Mediano-Largo)", "Opciones", "Scanner Nasdaq / S&P 500"])
 
 with tab_analisis:
@@ -178,52 +227,6 @@ with tab_analisis:
                         + " ".join(intraday_notes)
                     )
         swing_levels = None if day_plan is not None else swing_entry_exit(tech, rec.get("signal"))
-
-        # Información del stock / empresa
-        info = raw.get("info") or {}
-        if info:
-            st.subheader("Información del stock")
-            name = info.get("longName") or info.get("shortName") or ticker
-            st.markdown(f"**{name}**")
-            meta = []
-            if info.get("sector"):
-                meta.append(f"Sector: {info['sector']}")
-            if info.get("industry"):
-                meta.append(f"Industria: {info['industry']}")
-            if info.get("fullTimeEmployees"):
-                try:
-                    meta.append(f"Empleados: {int(info['fullTimeEmployees']):,}")
-                except Exception:
-                    pass
-            if meta:
-                st.caption(" · ".join(meta))
-
-            # Métricas clave
-            cols = st.columns(4)
-            metrics = [
-                ("Market Cap", info.get("marketCap"), lambda v: f"${v/1e9:.1f}B" if v and v > 1e9 else f"${v:,.0f}" if v else "—"),
-                ("PER (TTM)", info.get("trailingPE"), lambda v: f"{v:.1f}" if v else "—"),
-                ("PER Forward", info.get("forwardPE"), lambda v: f"{v:.1f}" if v else "—"),
-                ("Beta", info.get("beta"), lambda v: f"{v:.2f}" if v else "—"),
-            ]
-            for col, (label, value, fmt) in zip(cols, metrics):
-                col.metric(label, fmt(value))
-
-            cols2 = st.columns(4)
-            metrics2 = [
-                ("52w High", info.get("fiftyTwoWeekHigh"), lambda v: f"{v:.2f}" if v else "—"),
-                ("52w Low", info.get("fiftyTwoWeekLow"), lambda v: f"{v:.2f}" if v else "—"),
-                ("Vol. promedio", info.get("averageVolume"), lambda v: f"{v:,.0f}" if v else "—"),
-                ("Dividend Yield", info.get("dividendYield"), lambda v: f"{v*100:.2f}%" if v else "—"),
-            ]
-            for col, (label, value, fmt) in zip(cols2, metrics2):
-                col.metric(label, fmt(value))
-
-            summary = info.get("longBusinessSummary")
-            if summary:
-                st.write(summary[:900] + ("..." if len(summary) > 900 else ""))
-            if info.get("website"):
-                st.caption(f"Web: {info['website']}")
 
         advice = day_plan if day_plan is not None else entry_advice(rec)
         advice_styles = {
