@@ -1,4 +1,5 @@
 import contextlib
+from agents.scanner import get_universe, scan_tickers
 from agents.options import (
     explain_how_to,
     prob_profit_approx,
@@ -139,7 +140,7 @@ if st.button("Analizar", type="primary") and ticker:
         st.session_state.analysis_result = get_analysis_graph().invoke(initial_state(ticker))
 
 result = st.session_state.analysis_result
-tab_analisis, tab_opciones = st.tabs(["Análisis (Day / Mediano-Largo)", "Opciones"])
+tab_analisis, tab_opciones, tab_scanner = st.tabs(["Análisis (Day / Mediano-Largo)", "Opciones", "Scanner Nasdaq / S&P 500"])
 
 with tab_analisis:
     modo = st.radio(
@@ -614,6 +615,52 @@ with tab_opciones:
                         max_profit = (short_strike - long_strike) - net_debit
                         st.caption(f"Debit neto ≈ {net_debit:.2f} · Máx. ganancia ≈ {max_profit:.2f} · Breakeven ≈ {long_strike + net_debit:.2f}")
 
+
+with tab_scanner:
+    st.subheader("Scanner de alta factibilidad")
+    st.caption(
+        "Analiza acciones de Nasdaq y S&P 500 con todos los agentes e indicadores. "
+        "Solo muestra compras o ventas con factibilidad ≥ 75%. "
+        "Objetivo: maximizar la probabilidad de capitalizar."
+    )
+    index_choice = st.radio("Universo", ["S&P 500", "Nasdaq", "Ambos"], horizontal=True, key="scan_index")
+    max_scan = st.slider("Máximo de tickers a escanear (para no saturar)", 5, 40, 15, key="max_scan")
+    if st.button("Ejecutar Scanner", type="primary", key="run_scan"):
+        universe = get_universe(index_choice)
+        with st.spinner(f"Escaneando {min(max_scan, len(universe))} acciones..."):
+            results = scan_tickers(universe, get_analysis_graph(), max_results=max_scan)
+        st.session_state.scan_results = results
+
+    results = st.session_state.get("scan_results")
+    if results:
+        col_buy, col_sell = st.columns(2)
+        with col_buy:
+            st.markdown("### Compras (≥75%)")
+            buys = results.get("buys") or []
+            if not buys:
+                st.info("Ninguna compra alcanza el 75% en este escaneo.")
+            for item in buys:
+                st.success(f"**{item['ticker']}** · {item['confidence']:.0%}")
+                st.caption(item["reasoning"])
+                st.divider()
+        with col_sell:
+            st.markdown("### Ventas (≥75%)")
+            sells = results.get("sells") or []
+            if not sells:
+                st.info("Ninguna venta alcanza el 75% en este escaneo.")
+            for item in sells:
+                st.error(f"**{item['ticker']}** · {item['confidence']:.0%}")
+                st.caption(item["reasoning"])
+                st.divider()
+        st.info(
+            "Estos resultados usan el mismo sistema multi-agente (técnico, fundamental, sentimiento, "
+            "Volume Profile, Delta, GEX, etc.). Mayor confianza = mayor probabilidad de que el movimiento "
+            "favorezca la dirección. Siempre verifica en tu broker y gestiona el riesgo."
+        )
+    else:
+        st.info("Pulsa **Ejecutar Scanner** para analizar el universo seleccionado.")
+
+# Firma
 # Firma
 # Firma
 st.markdown(
