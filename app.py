@@ -719,26 +719,27 @@ with tab_scanner:
 if result is not None:
     raw = result.get("raw_data") or {}
     info = raw.get("info") or {}
-    if info:
-        st.markdown("---")
-        st.markdown(
-            """
-            <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:16px 20px;margin-top:24px;">
-            """,
-            unsafe_allow_html=True,
-        )
-        name = info.get("longName") or info.get("shortName") or ticker
+    st.markdown("---")
+    with st.container(border=True):
+        name = info.get("longName") or info.get("shortName") or result.get("ticker") or ticker
         st.markdown(f"### Información básica de {name}")
-        cols = st.columns(3)
-        cols[0].write(f"**Sector:** {info.get('sector') or '—'}")
-        cols[1].write(f"**Industria:** {info.get('industry') or '—'}")
-        mcap = info.get("marketCap")
-        mcap_str = f"${mcap/1e9:.1f}B" if mcap and mcap > 1e9 else (f"${mcap:,.0f}" if mcap else "—")
-        cols[2].write(f"**Market Cap:** {mcap_str}")
-        summary = info.get("longBusinessSummary")
-        if summary:
-            st.write(summary[:500] + ("..." if len(summary) > 500 else ""))
-        st.markdown("</div>", unsafe_allow_html=True)
+        if info:
+            c1, c2, c3 = st.columns(3)
+            c1.write(f"**Sector:** {info.get('sector') or '—'}")
+            c2.write(f"**Industria:** {info.get('industry') or '—'}")
+            mcap = info.get("marketCap")
+            if mcap and isinstance(mcap, (int, float)):
+                mcap_str = f"${mcap/1e9:.1f}B" if mcap > 1e9 else f"${mcap:,.0f}"
+            else:
+                mcap_str = "—"
+            c3.write(f"**Market Cap:** {mcap_str}")
+            summary = info.get("longBusinessSummary")
+            if summary:
+                st.write(summary[:600] + ("..." if len(summary) > 600 else ""))
+            else:
+                st.caption("No hay descripción disponible para este ticker.")
+        else:
+            st.caption("No se pudo obtener información detallada de la empresa para este ticker.")
 
 # Firma
 st.markdown(
