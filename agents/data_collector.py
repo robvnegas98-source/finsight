@@ -79,6 +79,19 @@ def _ensure_company_info(ticker: str, info: Optional[Dict[str, Any]]) -> Dict[st
                 "longBusinessSummary": "ETF que replica el índice S&P 500, compuesto por las 500 mayores empresas de Estados Unidos."},
         "QQQ": {"longName": "Invesco QQQ Trust", "sector": "ETF", "industry": "Large Growth",
                 "longBusinessSummary": "ETF que replica el índice Nasdaq-100, concentrado en empresas tecnológicas de gran capitalización."},
+        "GC=F": {"longName": "Gold Futures", "sector": "Commodities", "industry": "Precious Metals",
+                 "longBusinessSummary": "Contrato de futuros sobre el oro. El precio refleja el valor del oro en dólares estadounidenses (USD) por onza troy. Al operar GC=F estás tomando posición sobre el movimiento del precio del oro frente al dólar."},
+        "XAUUSD": {"longName": "Gold vs US Dollar", "sector": "Commodities", "industry": "Precious Metals",
+                   "longBusinessSummary": "Par que compara el precio del oro (XAU) contra el dólar estadounidense (USD). Muestra cuántos dólares cuesta una onza de oro. Es una forma directa de operar la cotización del oro."},
+        "SI=F": {"longName": "Silver Futures", "sector": "Commodities", "industry": "Precious Metals",
+                 "longBusinessSummary": "Futuros sobre la plata. El precio indica el valor de la plata en dólares por onza."},
+        "CL=F": {"longName": "Crude Oil Futures", "sector": "Commodities", "industry": "Energy",
+                 "longBusinessSummary": "Futuros sobre el petróleo crudo WTI. Refleja el precio del barril de petróleo en dólares."},
+        "BTC-USD": {"longName": "Bitcoin", "sector": "Crypto", "industry": "Digital Currency",
+                    "longBusinessSummary": "Bitcoin es la criptomoneda más grande por capitalización. Su precio se expresa normalmente en dólares estadounidenses."},
+        "ETH-USD": {"longName": "Ethereum", "sector": "Crypto", "industry": "Digital Currency",
+                    "longBusinessSummary": "Ethereum es una plataforma blockchain y su criptomoneda nativa (ETH). El precio se cotiza habitualmente frente al dólar."},
+
     }
     key = (ticker or "").upper()
     if key in static:
