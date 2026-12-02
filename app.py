@@ -720,4 +720,3 @@ st.markdown(
     """,
     unsafe_allow_html=True,
 )
-<!-- VERSION CHECK: 2026-12-02-12:30 -->
