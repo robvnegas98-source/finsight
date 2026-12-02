@@ -18,7 +18,7 @@ from core.assets import (
 )
 from core.prices import frame_to_history, ohlcv_to_frame
 
-_IDENTITY_KEYS = ("quoteType", "shortName", "longName", "currency", "symbol", "exchange", "sector", "industry", "longBusinessSummary", "website", "fullTimeEmployees")
+_IDENTITY_KEYS = ("quoteType", "shortName", "longName", "currency", "symbol", "exchange", "sector", "industry", "longBusinessSummary", "website", "fullTimeEmployees", "marketCap", "trailingPE", "forwardPE", "dividendYield", "fiftyTwoWeekHigh", "fiftyTwoWeekLow", "averageVolume", "beta")
 
 
 def _identity_info(info: Optional[Dict[str, Any]]) -> Dict[str, Any]:

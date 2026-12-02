@@ -179,10 +179,10 @@ with tab_analisis:
                     )
         swing_levels = None if day_plan is not None else swing_entry_exit(tech, rec.get("signal"))
 
-        # Información de la empresa
+        # Información del stock / empresa
         info = raw.get("info") or {}
-        if info.get("longBusinessSummary") or info.get("sector"):
-            st.subheader("Sobre la empresa")
+        if info:
+            st.subheader("Información del stock")
             name = info.get("longName") or info.get("shortName") or ticker
             st.markdown(f"**{name}**")
             meta = []
@@ -191,12 +191,37 @@ with tab_analisis:
             if info.get("industry"):
                 meta.append(f"Industria: {info['industry']}")
             if info.get("fullTimeEmployees"):
-                meta.append(f"Empleados: {info['fullTimeEmployees']:,}")
+                try:
+                    meta.append(f"Empleados: {int(info['fullTimeEmployees']):,}")
+                except Exception:
+                    pass
             if meta:
                 st.caption(" · ".join(meta))
+
+            # Métricas clave
+            cols = st.columns(4)
+            metrics = [
+                ("Market Cap", info.get("marketCap"), lambda v: f"${v/1e9:.1f}B" if v and v > 1e9 else f"${v:,.0f}" if v else "—"),
+                ("PER (TTM)", info.get("trailingPE"), lambda v: f"{v:.1f}" if v else "—"),
+                ("PER Forward", info.get("forwardPE"), lambda v: f"{v:.1f}" if v else "—"),
+                ("Beta", info.get("beta"), lambda v: f"{v:.2f}" if v else "—"),
+            ]
+            for col, (label, value, fmt) in zip(cols, metrics):
+                col.metric(label, fmt(value))
+
+            cols2 = st.columns(4)
+            metrics2 = [
+                ("52w High", info.get("fiftyTwoWeekHigh"), lambda v: f"{v:.2f}" if v else "—"),
+                ("52w Low", info.get("fiftyTwoWeekLow"), lambda v: f"{v:.2f}" if v else "—"),
+                ("Vol. promedio", info.get("averageVolume"), lambda v: f"{v:,.0f}" if v else "—"),
+                ("Dividend Yield", info.get("dividendYield"), lambda v: f"{v*100:.2f}%" if v else "—"),
+            ]
+            for col, (label, value, fmt) in zip(cols2, metrics2):
+                col.metric(label, fmt(value))
+
             summary = info.get("longBusinessSummary")
             if summary:
-                st.write(summary[:800] + ("..." if len(summary) > 800 else ""))
+                st.write(summary[:900] + ("..." if len(summary) > 900 else ""))
             if info.get("website"):
                 st.caption(f"Web: {info['website']}")
 
