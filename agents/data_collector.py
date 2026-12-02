@@ -33,6 +33,27 @@ def _identity_info(info: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     return cleaned
 
 
+
+def _ensure_company_info(ticker: str, info: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Garantiza que al menos la info básica esté presente."""
+    if info and info.get("longName") and info.get("sector"):
+        return info
+    try:
+        instrument = yf.Ticker(ticker)
+        fresh = instrument.info or {}
+        if fresh:
+            # Keep useful keys
+            cleaned = {}
+            for key in _IDENTITY_KEYS:
+                value = fresh.get(key)
+                if value not in (None, ""):
+                    cleaned[key] = value
+            return cleaned or fresh
+    except Exception:
+        pass
+    return info or {}
+
+
 def _download_yfinance(ticker: str, with_info: bool) -> Tuple[Optional[pd.DataFrame], Optional[Dict[str, Any]], List[str]]:
     errors: List[str] = []
     frame = None
@@ -187,6 +208,7 @@ def collect_data(ticker: str) -> Dict[str, Any]:
     if history is None:
         errors.append("No se obtuvieron precios de ninguna fuente.")
 
+    info = _ensure_company_info(symbol, info)
     return {
         "ticker": symbol,
         "asset_type": asset_type,
